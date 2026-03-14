@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- JANGAN DIRUBAH (SISTEM TAMPILAN) --- */
+        body { margin: 0; overflow: hidden; font-family: 'Quicksand', sans-serif; }
+        #main-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; z-index: 10000; }
+        #stage { position: relative; width: 300px; height: 300px; }
+        #card { width: 260px; height: 210px; border-radius: 15px; position: absolute; top: 60px; left: 20px; z-index: 100; opacity: 0; transition: all 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); text-align: center; padding: 25px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; border: 1px solid rgba(0,0,0,0.05); box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        #animal { width: 75px; height: 75px; position: absolute; top: 45px; left: 112px; z-index: 90; opacity: 0; transition: 0.8s; border-radius: 50% 50% 45% 45%; border: 3px solid #fff; }
+        .ear { position: absolute; background: inherit; border: 2px solid #fff; z-index: -1; }
+        #envelope-set { width: 300px; height: 180px; position: absolute; bottom: 10px; z-index: 50; cursor: pointer; }
+        #env-body { width: 100%; height: 100%; border-radius: 0 0 15px 15px; border: 2px solid #fff; position: relative; z-index: 52; }
+        #flap { position: absolute; top: 0; left: 0; width: 0; height: 0; border-left: 150px solid transparent; border-right: 150px solid transparent; z-index: 53; transform-origin: top; transition: 0.6s; }
+        .is-open #flap { transform: rotateX(180deg); z-index: 10; }
+        .is-open #card { transform: translateY(-140px); opacity: 1; pointer-events: auto; }
+        .is-open #animal { transform: translateY(-190px); opacity: 1; }
+        #tutorial-ui { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 50000; text-align: center; color: white; }
+        .phone-anim { width: 60px; height: 100px; border: 3px dashed white; border-radius: 10px; margin-bottom: 20px; animation: scan 2s infinite ease-in-out; }
+        @keyframes scan { 0%, 100% { transform: translateY(-10px); opacity: 0.5; } 50% { transform: translateY(10px); opacity: 1; } }
+        .title { font-family: 'Fredoka One', cursive; font-size: 19px; margin-bottom: 8px; }
+        .msg { font-size: 13px; margin-bottom: 15px; line-height: 1.4; color: #444; }
+        .btn { border: none; padding: 12px 25px; border-radius: 25px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="main-container">
+        <div id="stage">
+            <div id="animal">
+                <div id="ear-l" class="ear"></div>
+                <div id="ear-r" class="ear"></div>
+                <div style="width:6px;height:6px;background:#333;border-radius:50%;position:absolute;top:32px;left:20px;"></div>
+                <div style="width:6px;height:6px;background:#333;border-radius:50%;position:absolute;top:32px;right:20px;"></div>
+                <div style="width:10px;height:5px;border:2px solid #333;border-radius:0 0 10px 10px;border-top:0;position:absolute;top:48px;left:32px;"></div>
+            </div>
+            <div id="card">
+                <p class="title" id="judul-txt"></p>
+                <p class="msg" id="isi-txt"></p>
+                <button class="btn" id="btn-next" onclick="handleSlide()"></button>
+            </div>
+            <div id="envelope-set" onclick="openEnvelope()">
+                <div id="flap"></div>
+                <div id="env-body"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tutorial-ui">
+        <div class="phone-anim"></div>
+        <p id="tuto-txt" style="padding: 0 40px; margin-bottom: 25px; font-weight: bold;"></p>
+        <button class="btn" id="btn-siap" onclick="startCamera()"></button>
+    </div>
+
+    <a-scene mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: no;" vr-mode-ui="enabled: false">
+        <a-assets><video id="webVideo" src="./video.mp4" loop="true" crossorigin="anonymous" playsinline></video></a-assets>
+        <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+        <a-entity mindar-image-target="targetIndex: 0" id="targetEntity">
+            <a-video id="vDisplay" src="#webVideo"></a-video>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        /* ==========================================================
+           BAGIAN 1: KONFIGURASI (BOLEH ANDA RUBAH SESUKA HATI) 
+           ==========================================================
+        */
+        const config = {
+            // Ukuran & Posisi Video AR
+            vWidth: 1.0, 
+            vHeight: 1.5, 
+            vPosY: 0.11,
+
+            // Karakter
+            animalColor: "#808000", 
+            
+            // Warna Tema
+            colorScreen: "#F5F5DC",     // Latar belakang
+            colorEnvBody: "#556b2f",    // Badan amplop
+            colorEnvFlap: "#6b8e23",    // Tutup amplop
+            colorCard: "#ffffff",       // Warna kartu pesan
+            colorTitle: "#556b2f",      // Warna teks judul
+            colorBtn: "#d4af37",        // Warna tombol
+            colorBtnTxt: "#ffffff",     // Warna teks tombol
+            colorTutoBg: "#3d4e21",     // Latar tutorial
+
+            // Suara (SFX)
+            sfxPaper: "https://www.soundjay.com/misc/sounds/paper-slide-1.mp3",
+            sfxBtn: "https://www.soundjay.com/buttons/sounds/button-16.mp3",
+            sfxNext: "https://www.soundjay.com/buttons/sounds/button-50.mp3",
+
+            // Teks Pesan
+            slides: [
+                { t: "Halo!", b: "Ada kejutan rahasia untukmu di balik foto ini..." },
+                { t: "Mau Lihat?", b: "Tekan tombol di bawah ya!" }
+            ],
+            btnLabelNext: "LANJUT",
+            btnLabelFinal: "LIHAT KEJUTAN",
+            tutoText: "Arahkan kamera ke foto fisik untuk melihat videonya!",
+            btnLabelSiap: "OKE, SIAP! ✨"
+        };
+
+        /* ==========================================================
+           BAGIAN 2: SISTEM UTAMA (JANGAN DIRUBAH AGAR TIDAK EROR) 
+           ==========================================================
+        */
+        let slideIndex = 0;
+        let isOpened = false;
+
+        const sndOpen = new Audio(config.sfxPaper);
+        const sndClick = new Audio(config.sfxBtn);
+        const sndNext = new Audio(config.sfxNext);
+
+        function unlockAudio() {
+            [sndOpen, sndClick, sndNext].forEach(s => { 
+                s.play().then(() => { s.pause(); s.currentTime = 0; }).catch(() => {});
+            });
+            window.removeEventListener('click', unlockAudio);
+            window.removeEventListener('touchstart', unlockAudio);
+        }
+        window.addEventListener('click', unlockAudio);
+        window.addEventListener('touchstart', unlockAudio);
+
+        function init() {
+            document.body.style.backgroundColor = config.colorScreen;
+            document.getElementById('main-container').style.backgroundColor = config.colorScreen;
+            document.getElementById('env-body').style.backgroundColor = config.colorEnvBody;
+            document.getElementById('flap').style.borderTop = `110px solid ${config.colorEnvFlap}`;
+            document.getElementById('card').style.backgroundColor = config.colorCard;
+            document.getElementById('judul-txt').style.color = config.colorTitle;
+            document.getElementById('tutorial-ui').style.backgroundColor = config.colorTutoBg;
+            document.getElementById('tuto-txt').innerText = config.tutoText;
+            
+            const btnNext = document.getElementById('btn-next');
+            btnNext.style.backgroundColor = config.colorBtn;
+            btnNext.style.color = config.colorBtnTxt;
+
+            const btnSiap = document.getElementById('btn-siap');
+            btnSiap.style.backgroundColor = "white"; btnSiap.style.color = config.colorTutoBg;
+            btnSiap.innerText = config.btnLabelSiap;
+
+            const animal = document.getElementById('animal');
+            animal.style.backgroundColor = config.animalColor;
+            
+            const el = document.getElementById('ear-l'), er = document.getElementById('ear-r');
+            el.style.cssText="width:18px;height:18px;top:-9px;left:6px;border-radius:4px 12px 0 0;"; 
+            er.style.cssText="width:18px;height:18px;top:-9px;right:6px;border-radius:12px 4px 0 0;";
+
+            const v = document.getElementById('vDisplay');
+            v.setAttribute('width', config.vWidth); v.setAttribute('height', config.vHeight); v.setAttribute('position', `0 ${config.vPosY} 0`);
+            updateText();
+        }
+
+        function updateText() {
+            document.getElementById('judul-txt').innerText = config.slides[slideIndex].t;
+            document.getElementById('isi-txt').innerText = config.slides[slideIndex].b;
+            document.getElementById('btn-next').innerText = (slideIndex === config.slides.length - 1) ? config.btnLabelFinal : config.btnLabelNext;
+        }
+
+        function openEnvelope() {
+            if (!isOpened) {
+                sndOpen.play().catch(() => {}); 
+                document.getElementById('main-container').classList.add('is-open');
+                setTimeout(() => { document.getElementById('btn-next').style.display = 'inline-block'; }, 800);
+                isOpened = true;
+            }
+        }
+
+        function handleSlide() {
+            if (slideIndex < config.slides.length - 1) {
+                sndNext.play().catch(() => {});
+                slideIndex++;
+                updateText();
+            } else {
+                sndClick.play().catch(() => {});
+                document.getElementById('main-container').style.display = 'none';
+                document.getElementById('tutorial-ui').style.display = 'flex';
+            }
+        }
+
+        function startCamera() {
+            sndClick.play().catch(() => {});
+            document.getElementById('tutorial-ui').style.display = 'none';
+            document.querySelector('a-scene').systems["mindar-image-system"].start();
+        }
+
+        init();
+        const target = document.querySelector('#targetEntity');
+        target.addEventListener("targetFound", () => { document.getElementById('webVideo').play(); });
+        target.addEventListener("targetLost", () => { document.getElementById('webVideo').pause(); });
+    </script>
+</body>
+</html>
